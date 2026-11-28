@@ -1,0 +1,18 @@
+geo-probe/
+├── README.md
+├── LICENSE
+├── pyproject.toml
+├── .gitignore
+├── geo_probe/
+│   ├── __init__.py                 ← updated (fixes import path)
+│   ├── py.typed                    ← empty marker file
+│   ├── core.py                     ← as written (no changes)
+│   ├── api.py                      ← as written (no changes)
+│   ├── agri.py                     ← as written (no changes)
+│   └── integrations/
+│       ├── __init__.py             ← provided below
+│       └── janus_legacy.py         ← updated (fixes import path)
+├── examples/
+│   └── basic_snapshot.py           ← provided below
+└── tests/
+    └── __init__.py                 ← empty placeholder
