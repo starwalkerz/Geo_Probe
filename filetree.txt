@@ -11,7 +11,7 @@ geo-probe/
 │   ├── agri.py                     ← as written (no changes)
 │   └── integrations/
 │       ├── __init__.py             ← provided below
-│       └── janus_legacy.py         ← updated (fixes import path)
+│       └── janus.py         ← updated (fixes import path)
 ├── examples/
 │   └── basic_snapshot.py           ← provided below
 └── tests/
