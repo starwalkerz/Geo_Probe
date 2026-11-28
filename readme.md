@@ -6,6 +6,8 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![Status: alpha](https://img.shields.io/badge/status-alpha-orange.svg)](#project-status)
 
+Coordinate in. Sentinel out.
+
 `geo-probe` takes a WGS84 coordinate and returns a **vendor-neutral
 geospatial snapshot**: STAC catalogue metadata from public Copernicus and
 Element84 endpoints, and — when `rasterio` and `numpy` are installed —
@@ -23,7 +25,7 @@ without inheriting this project's code or design choices.
   free: ESA Copernicus Data Space Ecosystem, Element84 Earth Search (AWS
   Open Data), NASA POWER, Open-Meteo ERA5.
 * **Planetary.** Any valid WGS84 coordinate is a legitimate query.
-* **Portable.** Core has no dependencies. `pip install geo-probe` and run.
+* **Portable.** Core has no runtime dependencies. `pip install` and run.
   Optional `rasterio` + `numpy` extras unlock band-level extraction; skip
   them and you still get full STAC metadata.
 * **Adapter-friendly.** Downstream applications translate the neutral
@@ -40,69 +42,71 @@ without inheriting this project's code or design choices.
 - Copernicus Data Space Ecosystem STAC scene listing (S-1, S-2)
 - Element84 Earth Search COG reads via HTTP range requests
 - SCL-based cloud / shadow / snow masking (invalid classes 0, 1, 3, 8, 9, 10, 11)
-- NDVI / NDMI / NDRE per-pixel computation on aligned 10 m reference grid
+- NDVI / NDMI / NDRE per-pixel computation on a single aligned 10 m reference grid
 - GLCM texture entropy & contrast on NDVI
 - `heuristic_shade_tree_canopy_cover_pct` (NDVI ≥ 0.65 & NDRE ≥ 0.32)
 - `post_2020_vegetation_loss_indicator_pct` (NDVI decline vs. 2019–2020 baseline)
 - `estimate_agroforestry_net_carbon_flux` (simplified parametric estimate)
-- `geo-probe.agri`: annual rainfall, monthly seasonality divergence, and
-  ballpark crop-yield estimates (NASA POWER / Open-Meteo + NDVI)
 - Local loopback HTTP bridge with optional enricher hook
 - Stdlib-only fallback path when `rasterio` is absent
 
-## Quick start
+## Repository layout (as it currently exists)
 
-```bash
-pip install "geo-probe @ git+https://github.com/starwalkerz/geo-probe.git"
+```
+Geo_Probe/
+├── geo_probe.py                    core module (stdlib-only + optional raster path)
+├── integrations/
+│   ├── __init__.py
+│   └── janus.py                    optional downstream adapter (JANUS legacy schema)
+├── tests/                          test suite (in progress)
+├── pyproject.toml
+├── README.md
+└── LICENSE                         MIT
 ```
 
-```python
-from geo_probe import GeoCoordinate, build_geo_snapshot
+`integrations/` is a **root-level** directory, deliberately not a subpackage
+of `geo_probe`. It exists solely to hold downstream-schema adapters that
+nothing else in the project depends on. Delete the directory and the core
+project is unaffected.
 
-coord = GeoCoordinate(latitude=-0.4167, longitude=36.9500, radius_m=500.0)
-snapshot = build_geo_snapshot(coord, crop_type="coffee")
-print(snapshot["derived_metrics"])
-```
+The adapter ships as `integrations/janus.py`. It is optional; the core
+module never imports it.
 
-```bash
-geo-probe --lat -0.4167 --lon 36.9500 --crop coffee
-```
+## Requirements
+
+- **Python 3.10 or newer.**
+- **No runtime dependencies** for the core snapshot builder, CLI, or
+  HTTP bridge — the standard library is enough.
+- **Optional, for direct Sentinel-2 band extraction:**
+  - `rasterio` ≥ 1.3
+  - `numpy` ≥ 1.24
+- **Optional, for development:**
+  - `pytest`, `ruff`, `mypy`
 
 ## Installation
 
-### Requirements
-
-- **Python 3.10 or newer.**
-- No runtime dependencies for the core snapshot builder, CLI, or HTTP
-  bridge. The stdlib is enough.
-- For direct Sentinel-2 band extraction:
-  - `rasterio` ≥ 1.3
-  - `numpy` ≥ 1.24
-
-### From GitHub (recommended until a PyPI release exists)
+### From GitHub (recommended while packaging is being finalised)
 
 ```bash
-# Core only (stdlib metadata + STAC + agri-underwriting rainfall/yield)
-pip install "geo-probe @ git+https://github.com/starwalkerz/geo-probe.git"
-
-# Core + raster support
-pip install "geo-probe[raster] @ git+https://github.com/starwalkerz/geo-probe.git"
+git clone https://github.com/starwalkerz/Geo_Probe.git
+cd Geo_Probe
+pip install -e .
 ```
 
-### From source (for development)
+For raster support:
 
 ```bash
-git clone https://github.com/starwalkerz/geo-probe.git
-cd geo-probe
-pip install -e ".[raster,dev]"
+pip install "rasterio>=1.3" "numpy>=1.24"
 ```
 
-### Optional dependency groups
+Or run directly from the repo without installing (the repo root must be on
+`sys.path`, which is the case when running `python geo_probe.py` from the
+repo root):
 
-| Extra | Provides |
-|---|---|
-| `raster` | `rasterio`, `numpy` — windowed COG extraction and NDVI yields |
-| `dev` | `pytest`, `ruff`, `mypy`, `build`, `twine` |
+```bash
+cd Geo_Probe
+python geo_probe.py --lat -0.4167 --lon 36.9500 --crop coffee
+```
 
 ## Usage
 
@@ -111,76 +115,63 @@ pip install -e ".[raster,dev]"
 ```python
 from geo_probe import GeoCoordinate, build_geo_snapshot
 
-snapshot = build_geo_snapshot(
-    GeoCoordinate(latitude=62.2426, longitude=25.7473),
-    lookback_days=90,
-)
+coord = GeoCoordinate(latitude=-0.4167, longitude=36.9500, radius_m=500.0)
+snapshot = build_geo_snapshot(coord, crop_type="coffee")
 
-# Snapshot contents (see "Output schema" below)
 print(snapshot["schema"])              # "geo-probe.snapshot"
 print(snapshot["schema_version"])      # "1.0.0"
 print(snapshot["derived_metrics"])
-print(snapshot["methodology"]["derived_metrics"]["heuristic_shade_tree_canopy_cover_pct"])
 ```
 
 ### CLI
 
-Three entry points are installed:
-
 ```bash
-# 1. Core snapshot
-geo-probe --lat -0.4167 --lon 36.9500 --crop coffee
+# Neutral snapshot (default)
+python geo_probe.py --lat -0.4167 --lon 36.9500 --crop coffee
 
-# 2. Local HTTP bridge on loopback
-geo-probe-api --host 127.0.0.1 --port 8765
+# Skip live network for local dev
+python geo_probe.py --lat 62.2426 --lon 25.7473 --no-live-stac --no-cogs
 
-# 3. Agricultural underwriting report
-geo-probe-agri --lat -0.4167 --lon 36.9500 --crops coffee,cocoa
+# Full help
+python geo_probe.py --help
 ```
 
-All three can also be run as modules:
+### HTTP bridge
+
+When `geo_probe_api.py` is present in the repo root:
 
 ```bash
-python -m geo_probe.core --lat ... --lon ...
-python -m geo_probe.api  --host 127.0.0.1 --port 8765
-python -m geo_probe.agri --lat ... --lon ...
+python geo_probe_api.py --host 127.0.0.1 --port 8765
 ```
 
-### HTTP API
-
 ```bash
-geo-probe-api --port 8765 &
-
-# Health / capability report
 curl -s http://127.0.0.1:8765/health | jq .
 
-# Neutral snapshot (default)
 curl -s -X POST http://127.0.0.1:8765/api/probe \
   -H 'Content-Type: application/json' \
   -d '{"latitude": -0.4167, "longitude": 36.9500, "crop_type": "coffee"}' | jq .
 ```
 
-Response envelope:
+The bridge binds to loopback only, rejects non-allowlisted `Origin`
+headers, and rejects bodies larger than 1 MB.
 
-```jsonc
-{
-  "status": "ok",
-  "engine": "geo-probe",
-  "schema": "geo-probe.snapshot",
-  "result": { /* geo-probe.snapshot */ },
-  "enrichment": { /* present if an enricher returned data */ }
-}
+## Optional adapter — `integrations/janus.py`
+
+`integrations/janus.py` translates a neutral snapshot into a legacy
+`external_data` schema used by one specific downstream application
+(JANUS). It is the **only** file in the repo that mentions that
+application's key names, and nothing in `geo_probe.py` imports it.
+
+```python
+from geo_probe import GeoCoordinate, build_geo_snapshot
+from integrations.janus import to_janus_external_data
+
+snapshot = build_geo_snapshot(GeoCoordinate(-0.4167, 36.9500))
+external_data = to_janus_external_data(snapshot)
 ```
 
-**Security posture.** The bridge binds to loopback only (enforced at CLI),
-rejects non-allowlisted `Origin` headers, sends `Cache-Control: no-store`
-and `X-Content-Type-Options: nosniff`, and rejects bodies larger than 1 MB.
-
-Extend the allowed browser origins if needed:
-
-```bash
-GEO_PROBE_ALLOWED_ORIGINS=https://my.app,https://my.app:8443 geo-probe-api
-```
+If you don't need this schema, delete the entire `integrations/` directory.
+Nothing else breaks.
 
 ## Output schema — `geo-probe.snapshot / 1.0.0`
 
@@ -202,13 +193,7 @@ GEO_PROBE_ALLOWED_ORIGINS=https://my.app,https://my.app:8443 geo-probe-api
     "lookback_days": 90,
     "crop_type": "coffee"
   },
-  "stac_metadata": {
-    "status": "ok",
-    "source": "copernicus_dataspace_stac",
-    "datetime_range": "2024-10-17T.../2025-01-15T...",
-    "scene_count": 6,
-    "scenes": [ /* ... */ ]
-  },
+  "stac_metadata": { "status": "ok", "source": "copernicus_dataspace_stac", "..." : "..." },
   "remote_sensing_indices": {
     "status": "ok",
     "source": "element84_earth_search_cog",
@@ -229,11 +214,11 @@ GEO_PROBE_ALLOWED_ORIGINS=https://my.app,https://my.app:8443 geo-probe-api
       "resampling": { "spectral": "bilinear", "scl": "nearest" }
     }
   },
-  "derived_metrics": { /* named, provenance-tagged */ },
-  "derived_metrics_meta": { /* source: "cog" | "override" | "default" */ },
-  "methodology": { "derived_metrics": { /* per-field notes */ } },
-  "provenance": { /* software, sources, scene_ids, raster_grid */ },
-  "overrides_applied": { /* validated caller overrides */ },
+  "derived_metrics": { "..." : "..." },
+  "derived_metrics_meta": { "..." : "source: cog | override | default" },
+  "methodology": { "derived_metrics": { "..." : "per-field notes" } },
+  "provenance": { "software": "geo-probe", "software_version": "1.0.0", "sources": ["..."], "scene_ids": { "..." : "..." } },
+  "overrides_applied": {},
   "warnings": []
 }
 ```
@@ -241,56 +226,6 @@ GEO_PROBE_ALLOWED_ORIGINS=https://my.app,https://my.app:8443 geo-probe-api
 The neutral schema is **stable**. When it changes, `schema_version` will
 follow semver: `1.x.y` for backwards-compatible additions, `2.0.0` for
 breaking changes.
-
-## Optional integrations
-
-### Enrichers — `geo-probe.agri`
-
-Attach any `module:function` callable that mutates or returns enrichment
-data. The shipped `geo_probe.agri:enrich` adds agricultural underwriting:
-
-```bash
-GEO_PROBE_ENRICHER=geo_probe.agri:enrich geo-probe-api
-```
-
-```bash
-curl -s -X POST http://127.0.0.1:8765/api/probe \
-  -H 'Content-Type: application/json' \
-  -d '{
-        "latitude": -0.4167,
-        "longitude": 36.9500,
-        "agri_crops": ["coffee", "cocoa"],
-        "agri_lookback_days": 365
-      }' | jq '.enrichment.agri_underwriting'
-```
-
-Enricher signature:
-
-```python
-def enrich(coord, result, request) -> dict | None:
-    """
-    coord    — GeoCoordinate
-    result   — the neutral snapshot dict (do not rely on schema if you
-               want to remain portable across `?schema=` values)
-    request  — the raw JSON request body
-    """
-```
-
-### Downstream adapters — `geo_probe.integrations.janus_legacy`
-
-`integrations/janus_legacy.py` demonstrates the adapter pattern by
-translating a neutral snapshot to a legacy `external_data` schema used by
-one specific downstream application. It is the **only** file in the package
-that mentions that application's key names, and the core never imports it.
-
-```bash
-curl -s -X POST 'http://127.0.0.1:8765/api/probe?schema=janus' \
-  -H 'Content-Type: application/json' \
-  -d '{"latitude": -0.4167, "longitude": 36.9500}' | jq .
-```
-
-You can drop the whole `integrations/` directory if you don't need it —
-nothing else in `geo-probe` imports from it.
 
 ## Methodology & disclaimers
 
@@ -307,24 +242,23 @@ Known limitations:
 - NDVI decline is not equivalent to deforestation.
 - Seasonality, harvest, drought, fire, cloud/shadow, and sensor differences
   all produce NDVI decline.
-- A single baseline scene is insufficient to establish historical land
-  cover.
-- Pixel-level comparison does not establish a legally relevant plot
-  boundary or land-use history.
+- A single baseline scene is insufficient to establish historical land cover.
+- Pixel-level comparison does not establish a legally relevant plot boundary
+  or land-use history.
 
 The statutory EUDR cutoff date (2020-12-31, Regulation (EU) 2023/1115) is
-retained as **metadata only**, in `provenance.statutory_cutoff_date`. It is
-used to bound the historical baseline window. It is not used to make a
-compliance claim.
+retained as **metadata only**, in `provenance.statutory_cutoff_date`. It
+bounds the historical baseline window. It is not used to make a compliance
+claim.
 
 ### `estimate_agroforestry_net_carbon_flux`
 
-**Not a formal IPCC Tier-1 implementation.** The coefficients,
-canopy-height factor, soil-carbon treatment, and N₂O emission factor are
-simplified parametric assumptions — not formally validated against any
-specific IPCC (2006 / 2019 Refinement) land-use category, climate zone, or
-carbon-pool decomposition. Callers requiring formal compliance must not
-use this function.
+**Not a formal IPCC Tier-1 implementation.** Coefficients, canopy-height
+factor, soil-carbon treatment, and N₂O emission factor are simplified
+parametric assumptions — not formally validated against any specific IPCC
+(2006 / 2019 Refinement) land-use category, climate zone, or carbon-pool
+decomposition. Callers requiring formal compliance must not use this
+function.
 
 The original name `compute_ipcc_tier1_agroforestry_flux` is retained as a
 deprecated alias for backwards compatibility. New code should use
@@ -338,62 +272,20 @@ canopy cover) are ecosystem- and season-dependent and are not universally
 transferable. Suitable for relative comparison within a single study area;
 not for cross-region or cross-season comparison without local calibration.
 
-### `geo_probe.agri` yield coefficients
-
-The crop-yield models (`yield_t_ha = a + b · cumulative_ndvi`) are
-literature-ballpark figures for illustrative estimation. They are not
-calibrated against any specific cultivar, sowing date, management regime,
-or region. Treat yields as a first-order indicator only.
-
-## Project structure
-
-```
-geo-probe/
-├── README.md
-├── LICENSE                       — MIT
-├── pyproject.toml
-├── geo_probe/
-│   ├── __init__.py               — public re-exports from core
-│   ├── py.typed                  — PEP 561 marker
-│   ├── core.py                   — neutral snapshot builder, CLI
-│   ├── api.py                    — HTTP bridge (loopback)
-│   ├── agri.py                   — agricultural underwriting module
-│   └── integrations/
-│       ├── __init__.py
-│       └── janus_legacy.py       — example downstream adapter (optional)
-├── examples/
-│   └── basic_snapshot.py         — minimal library example
-└── tests/
-    └── __init__.py
-```
-
 ## Development
 
 ```bash
-git clone https://github.com/starwalkerz/geo-probe.git
-cd geo-probe
+git clone https://github.com/starwalkerz/Geo_Probe.git
+cd Geo_Probe
 
-# Create a virtual environment and install dev + raster deps
 python -m venv .venv
 . .venv/bin/activate
-pip install -e ".[raster,dev]"
+pip install -e .
+pip install "rasterio>=1.3" "numpy>=1.24" pytest ruff mypy
 
-# Run tests
 pytest
-
-# Lint
 ruff check .
-ruff format --check .
-
-# Type check
-mypy geo_probe
-```
-
-Building a wheel:
-
-```bash
-python -m build
-twine check dist/*
+mypy geo_probe.py
 ```
 
 ## Contributing
@@ -402,10 +294,10 @@ Issues and pull requests are welcome.
 
 For changes that touch the output schema:
 
-- Bump `SCHEMA_VERSION` in `geo_probe/core.py` following semver.
+- Bump `SCHEMA_VERSION` in `geo_probe.py` following semver.
 - Add a note under "Methodology & disclaimers" if you introduce a new
   derived field.
-- Keep the `integrations/` directory free of new core dependencies.
+- Keep `integrations/` free of new core dependencies.
 - Add tests for any new numeric behaviour.
 
 For changes to the HTTP bridge: keep the loopback-only constraint, the
@@ -418,17 +310,14 @@ scientific methods (heuristics, yield coefficients, carbon-flux
 coefficients) are not validated for regulatory or financial decision
 contexts. Treat this project as a research and prototyping utility.
 
-Extraction to a standalone package from the parent `janus` project is
-complete as of `1.0.0`.
-
 ## License
 
 [MIT](LICENSE) © 2025 The Geo-Probe Authors
 
 The MIT license covers all source code, documentation, and configuration
 in this repository. The names of third-party services (Copernicus, ESA,
-Amazon, Element84, NASA, Open-Meteo, JANUS) are used descriptively; no
-trademark rights are claimed.
+Amazon, Element84, NASA, Open-Meteo) are used descriptively; no trademark
+rights are claimed.
 
 ## Acknowledgments
 
@@ -437,12 +326,8 @@ trademark rights are claimed.
 - The **ESA Copernicus Programme** and the
   [Copernicus Data Space Ecosystem](https://dataspace.copernicus.eu/) for
   free and open Sentinel data.
-- **Element84** and the [AWS Open Data](https://registry.opendata.aws/)
-  programme for hosting the Sentinel-2 L2A COGs queried by
+- **Element84** and [AWS Open Data](https://registry.opendata.aws/) for
+  hosting the Sentinel-2 L2A COGs queried by
   [Earth Search](https://earth-search.aws.element84.com/).
 - **NASA POWER** for free keyless agro-climatology.
 - **Open-Meteo** for free keyless ERA5 reanalysis.
-
-If you build something on `geo-probe`, a note about what worked and what
-didn't is more useful than a citation. Open an issue or start a
-discussion.
