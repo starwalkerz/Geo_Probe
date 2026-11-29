@@ -17,6 +17,8 @@ Consumers that want a domain profile opt in explicitly:
     del snapshot["remote_sensing"]["raw_arrays"]  # not JSON-serializable
 
 Available profiles
+
+Profile domains — consume a physical snapshot and return derived metrics.
 ------------------
 agroforestry  — shade tree canopy cover, structural scores, carbon flux
 eudr          — vegetation loss indicator vs. 2019-2020 baseline
