@@ -1,333 +1,292 @@
-# geo-probe
+# Geo_Probe
 
-**Independent planetary coordinate probe & free/open Sentinel COG extractor.**
+**An open geospatial observation foundation for multi-pass, AI-assisted Earth intelligence.**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Status: alpha](https://img.shields.io/badge/status-alpha-orange.svg)](#project-status)
+[![Alpha](https://img.shields.io/badge/status-alpha-orange.svg)](#status-and-limitations)
 
-Coordinate in. Sentinel out.
+> Coordinate in. Open observations out. Intelligence is built downstream.
 
-`geo-probe` takes a WGS84 coordinate and returns a **vendor-neutral
-geospatial snapshot**: STAC catalogue metadata from public Copernicus and
-Element84 endpoints, and — when `rasterio` and `numpy` are installed —
-windowed remote-sensing indices computed directly from public Sentinel-2 L2A
-Cloud-Optimized GeoTIFFs, with no API keys and no paid services.
+Geo_Probe is an independent, planetary WGS84 coordinate probe and open remote-sensing data extractor. It queries public STAC catalogues and, when optional raster dependencies are installed, reads Sentinel-2 Level-2A Cloud-Optimized GeoTIFFs (COGs) directly to produce spatially aligned spectral observations and derived indices.
 
-The output is a stable, versioned contract (`geo-probe.snapshot / 1.0.0`)
-that any downstream consumer — a research notebook, an underwriting
-pipeline, a carbon-market dashboard, an ESG reporting tool — can adopt
-without inheriting this project's code or design choices.
+It is designed as a **reproducible observation layer** that can be used by researchers, analysts, developers, and AI-assisted workflows. It does not claim that a single coordinate query, satellite pass, spectral index, heuristic, or model can establish a complete interpretation of a landscape.
 
-## Why geo-probe?
+## What it provides
 
-* **Zero keys, zero paid APIs.** Every data source is unauthenticated and
-  free: ESA Copernicus Data Space Ecosystem, Element84 Earth Search (AWS
-  Open Data), NASA POWER, Open-Meteo ERA5.
-* **Planetary.** Any valid WGS84 coordinate is a legitimate query.
-* **Portable.** Core has no runtime dependencies. `pip install` and run.
-  Optional `rasterio` + `numpy` extras unlock band-level extraction; skip
-  them and you still get full STAC metadata.
-* **Adapter-friendly.** Downstream applications translate the neutral
-  snapshot into their own schema via clearly isolated adapter modules.
-  `geo-probe` never needs to know what they are.
-* **Epistemically honest.** Every derived field is named `heuristic_*`,
-  `*_indicator_*`, or `estimated_*`. The `methodology` block in each
-  snapshot documents scope and limitations. This is *not* a legal
-  compliance tool.
+- Public, unauthenticated STAC discovery through Copernicus Data Space and Element84 Earth Search.
+- WGS84 coordinate validation and bounding-box construction.
+- Direct Sentinel-2 L2A COG access using HTTP range requests where supported.
+- Cloud, shadow, snow, and invalid-pixel masking using Sentinel Scene Classification Layer (SCL).
+- Spectral bands warped to a common reference grid before pixel-level calculations.
+- Spectral indices and descriptive statistics.
+- GLCM texture measures.
+- Single-observation snapshots and temporal/multi-observation workflows, where supported by the selected implementation.
+- Optional domain-specific analyses and downstream schema adapters.
+- A local HTTP bridge for programmatic and agent-assisted workflows.
 
-## Features
+**No paid APIs or API keys are required for the public data sources described here.** Availability, catalogue coverage, asset access, network conditions, and optional dependency availability can still affect a run.
 
-- Validated WGS84 coordinate + bounding-box computation
-- Copernicus Data Space Ecosystem STAC scene listing (S-1, S-2)
-- Element84 Earth Search COG reads via HTTP range requests
-- SCL-based cloud / shadow / snow masking (invalid classes 0, 1, 3, 8, 9, 10, 11)
-- NDVI / NDMI / NDRE per-pixel computation on a single aligned 10 m reference grid
-- GLCM texture entropy & contrast on NDVI
-- `heuristic_shade_tree_canopy_cover_pct` (NDVI ≥ 0.65 & NDRE ≥ 0.32)
-- `post_2020_vegetation_loss_indicator_pct` (NDVI decline vs. 2019–2020 baseline)
-- `estimate_agroforestry_net_carbon_flux` (simplified parametric estimate)
-- Local loopback HTTP bridge with optional enricher hook
-- Stdlib-only fallback path when `rasterio` is absent
+## Architecture and epistemic boundaries
 
-## Repository layout (as it currently exists)
+Geo_Probe separates three kinds of work:
 
-```
-Geo_Probe/
-├── geo_probe.py                    core module (stdlib-only + optional raster path)
-├── integrations/
-│   ├── __init__.py
-│   └── janus.py                    optional downstream adapter (JANUS legacy schema)
-├── tests/                          test suite (in progress)
-├── pyproject.toml
-├── README.md
-└── LICENSE                         MIT
-```
+1. **Observation and extraction** — retrieve catalogue metadata and imagery; align data; mask invalid pixels; calculate spectral measurements.
+2. **Domain analysis** — apply optional domain-specific indicators, assumptions, thresholds, or underwriting methods.
+3. **Interpretation and decision** — combine repeated observations, contextual datasets, models, field evidence, and human judgement into a defensible conclusion.
 
-`integrations/` is a **root-level** directory, deliberately not a subpackage
-of `geo_probe`. It exists solely to hold downstream-schema adapters that
-nothing else in the project depends on. Delete the directory and the core
-project is unaffected.
+The core is intended to remain vendor- and application-neutral. Domain modules and adapters are optional and should not silently redefine the physical observations.
 
-The adapter ships as `integrations/janus.py`. It is optional; the core
-module never imports it.
+### A single pass is not a conclusion
 
-## Requirements
+A single satellite scene is a snapshot with limitations. Clouds, haze, shadows, seasonality, crop cycles, drought, fire, sensor differences, spatial resolution, and scene selection can all influence the result.
 
-- **Python 3.10 or newer.**
-- **No runtime dependencies** for the core snapshot builder, CLI, or
-  HTTP bridge — the standard library is enough.
-- **Optional, for direct Sentinel-2 band extraction:**
-  - `rasterio` ≥ 1.3
-  - `numpy` ≥ 1.24
-- **Optional, for development:**
-  - `pytest`, `ruff`, `mypy`
+For serious analytical work, users should design **multiple passes**:
+
+- Select appropriate temporal windows and revisit dates.
+- Acquire multiple observations rather than relying on one scene.
+- Inspect scene metadata, cloud conditions, masking, coverage, and quality.
+- Compare like with like: seasons, phenological stages, sensors, grids, and spatial extents.
+- Build composites or temporal stacks appropriate to the question.
+- Investigate anomalies across more than one index and, where useful, more than one sensor or data source.
+- Preserve the original observations, processing choices, model versions, and intermediate outputs.
+
+Geo_Probe can supply building blocks for this workflow. The analytical design and validation remain the user's responsibility.
+
+## AI-assisted analysis: the user owns the orchestration
+
+Geo_Probe can be used as input to AI and machine-learning pipelines, including workflows involving **open-weight transformers, computer-vision models, temporal models, and large language models (LLMs)**.
+
+These models do not become ground truth merely because they are chained together. A robust workflow may involve several distinct stages:
+
+1. **Acquire:** collect repeated observations for the area and periods relevant to the question.
+2. **Prepare:** align spatial grids, normalize or otherwise prepare inputs, apply quality masks, and document missing data.
+3. **Compare:** compute temporal changes, composites, trends, and cross-index relationships.
+4. **Model:** use suitable open-weight models or other analytical methods for the specific task; record model identity, weights, configuration, and preprocessing.
+5. **Synthesize:** use an LLM, if appropriate, to organize evidence, compare hypotheses, explain uncertainty, or assist with analysis—not to invent missing observations.
+6. **Verify:** test interpretations against source data, independent evidence, local knowledge, and field observations where required.
+7. **Document:** retain the pass history, source scenes, preprocessing, model choices, prompts/configuration where relevant, and limitations.
+
+The user chooses the number of passes, the temporal and spatial design, the models, the orchestration logic, and the validation standard. Geo_Probe does not automatically perform or certify this complete process.
+
+**AI output is an interpretation, not a measurement.** Transformer or LLM-generated descriptions can be wrong, overconfident, biased by incomplete inputs, or inconsistent between runs. Independent verification is essential for high-consequence use.
+
+## Data sources
+
+The project uses public services and datasets, including:
+
+| Source | Role |
+|---|---|
+| Copernicus Data Space Ecosystem | STAC catalogue discovery for Sentinel data |
+| Element84 Earth Search / AWS Open Data | Public Sentinel-2 COG assets |
+| NASA POWER | Agro-climatological data used by relevant optional workflows |
+| Open-Meteo / ERA5 | Weather and reanalysis data used by relevant optional workflows |
+
+The exact source, scene, timestamp, and processing path should be checked in the output provenance for each run. Service availability and dataset coverage are not guaranteed.
+
+## Core remote-sensing features
+
+Depending on the implementation and optional dependencies, the core extraction path includes:
+
+- WGS84 coordinate and bounding-box validation.
+- STAC scene discovery.
+- Sentinel-2 L2A band extraction from COGs.
+- SCL quality masking.
+- Common-grid reprojection/alignment.
+- Spectral index calculations, including:
+  - NDVI — vegetation greenness
+  - NDMI — vegetation moisture signal
+  - NDRE — red-edge vegetation signal
+  - NDWI / MNDWI — water-related indices
+  - NBR / NBR2 — burn-related signals
+  - NDSI — snow/ice-related signal
+  - Optional BSI and EVI, where implemented
+- Per-index descriptive statistics.
+- GLCM texture statistics, including entropy and contrast.
+- Snapshot and temporal-series output, including aligned tensor export where supported.
+
+Index meaning is contextual. No index is a universal classification rule; interpretation depends on ecosystem, season, acquisition conditions, resolution, and the question being investigated.
+
+## Optional domain modules
+
+Domain analyses are opt-in. They are not equivalent to core physical observations.
+
+| Domain | Intended use | Important limitation |
+|---|---|---|
+| Agroforestry | Canopy/shade indicators, structural heuristics, simplified carbon estimates | Heuristic thresholds and carbon coefficients are not universally calibrated |
+| EUDR / vegetation-loss screening | Historical NDVI-decline indicator | Not a legal determination of deforestation, land use, plot boundaries, or EUDR compliance |
+| Solar irradiance | Indicative surface irradiance screening | Not a bankable resource assessment or site measurement |
+| Solar underwriting | Indicative annual GHI/yield statistics | Model and aggregation assumptions require validation |
+| Methane plume screening | Detecting large plume anomalies | Limited detection capability; not continuous monitoring |
+| District underwriting | Multi-pass environmental screening and aggregate analysis | Research/underwriting indicator, not regulatory certification |
+
+Domain outputs should be read alongside their methodology, provenance, warnings, and limitations. A heuristic score should not be mistaken for a calibrated measurement.
 
 ## Installation
 
-### From GitHub (recommended while packaging is being finalised)
+Python **3.10 or newer** is required.
+
+### Clone the repository
 
 ```bash
 git clone https://github.com/starwalkerz/Geo_Probe.git
 cd Geo_Probe
+```
+
+Install the project (if using the package configuration in the repository):
+
+```bash
 pip install -e .
 ```
 
-For raster support:
+### Optional raster dependencies
 
 ```bash
 pip install "rasterio>=1.3" "numpy>=1.24"
 ```
 
-Or run directly from the repo without installing (the repo root must be on
-`sys.path`, which is the case when running `python geo_probe.py` from the
-repo root):
+Without raster dependencies, metadata-only or standard-library fallback functionality may remain available; raster extraction and array-based calculations require the optional stack.
+
+Development tools:
 
 ```bash
-cd Geo_Probe
-python geo_probe.py --lat -0.4167 --lon 36.9500 --crop coffee
+pip install pytest ruff mypy
 ```
+
+Check the current `pyproject.toml` and entry points before assuming that every module or command is installable in a given checkout.
 
 ## Usage
 
-### Library
+### Python API
+
+The API names and import paths depend on the active implementation/revision. A representative core workflow is:
 
 ```python
 from geo_probe import GeoCoordinate, build_geo_snapshot
 
-coord = GeoCoordinate(latitude=-0.4167, longitude=36.9500, radius_m=500.0)
-snapshot = build_geo_snapshot(coord, crop_type="coffee")
+coordinate = GeoCoordinate(
+    latitude=-0.4167,
+    longitude=36.9500,
+    radius_m=500.0,
+)
 
-print(snapshot["schema"])              # "geo-probe.snapshot"
-print(snapshot["schema_version"])      # "1.0.0"
-print(snapshot["derived_metrics"])
+snapshot = build_geo_snapshot(coordinate)
+print(snapshot)
 ```
 
-### CLI
+For temporal analysis, use the series/multi-pass interface provided by the implementation you're running. Prefer a set of quality-screened observations over an isolated scene, and retain scene-level provenance rather than only a final aggregate.
+
+### Command line
+
+Example coordinate probe:
 
 ```bash
-# Neutral snapshot (default)
-python geo_probe.py --lat -0.4167 --lon 36.9500 --crop coffee
-
-# Skip live network for local dev
-python geo_probe.py --lat 62.2426 --lon 25.7473 --no-live-stac --no-cogs
-
-# Full help
-python geo_probe.py --help
+geo-probe --lat -0.4167 --lon 36.9500
 ```
 
-### HTTP bridge
-
-When `geo_probe_api.py` is present in the repo root:
+Where the CLI is available from the active checkout, consult its help for supported modes and options:
 
 ```bash
-python geo_probe_api.py --host 127.0.0.1 --port 8765
+geo-probe --help
 ```
+
+### Local API
+
+Where the HTTP bridge is available:
 
 ```bash
-curl -s http://127.0.0.1:8765/health | jq .
-
-curl -s -X POST http://127.0.0.1:8765/api/probe \
-  -H 'Content-Type: application/json' \
-  -d '{"latitude": -0.4167, "longitude": 36.9500, "crop_type": "coffee"}' | jq .
+geo-probe-api --host 127.0.0.1 --port 8765
 ```
 
-The bridge binds to loopback only, rejects non-allowlisted `Origin`
-headers, and rejects bodies larger than 1 MB.
-
-## Optional adapter — `integrations/janus.py`
-
-`integrations/janus.py` translates a neutral snapshot into a legacy
-`external_data` schema used by one specific downstream application
-(JANUS). It is the **only** file in the repo that mentions that
-application's key names, and nothing in `geo_probe.py` imports it.
-
-```python
-from geo_probe import GeoCoordinate, build_geo_snapshot
-from integrations.janus import to_janus_external_data
-
-snapshot = build_geo_snapshot(GeoCoordinate(-0.4167, 36.9500))
-external_data = to_janus_external_data(snapshot)
-```
-
-If you don't need this schema, delete the entire `integrations/` directory.
-Nothing else breaks.
-
-## Output schema — `geo-probe.snapshot / 1.0.0`
-
-```jsonc
-{
-  "schema": "geo-probe.snapshot",
-  "schema_version": "1.0.0",
-  "coordinate": {
-    "latitude": -0.4167,
-    "longitude": 36.95,
-    "radius_m": 500.0,
-    "bbox": [36.9455, -0.4212, 36.9545, -0.4122],
-    "label": "",
-    "is_tropical_belt": true
-  },
-  "query": {
-    "queried_at_utc": "2025-01-15T12:34:56+00:00",
-    "as_of_date_utc": "2025-01-15",
-    "lookback_days": 90,
-    "crop_type": "coffee"
-  },
-  "stac_metadata": { "status": "ok", "source": "copernicus_dataspace_stac", "..." : "..." },
-  "remote_sensing_indices": {
-    "status": "ok",
-    "source": "element84_earth_search_cog",
-    "scene_id": "S2B_...",
-    "ndvi_mean": 0.68,
-    "ndmi_mean": 0.14,
-    "ndre_mean": 0.29,
-    "glcm_entropy": 2.14,
-    "glcm_contrast": 62.3,
-    "heuristic_shade_tree_canopy_cover_pct": 41.2,
-    "heuristic_canopy_structural_maturity_score": 68,
-    "heuristic_multi_strata_red_edge_score": 72,
-    "post_2020_vegetation_loss_indicator_pct": 2.3,
-    "raster_grid": {
-      "reference_crs": "EPSG:32637",
-      "reference_pixel_size_m": 10.0,
-      "coverage_fraction": 1.0,
-      "resampling": { "spectral": "bilinear", "scl": "nearest" }
-    }
-  },
-  "derived_metrics": { "..." : "..." },
-  "derived_metrics_meta": { "..." : "source: cog | override | default" },
-  "methodology": { "derived_metrics": { "..." : "per-field notes" } },
-  "provenance": { "software": "geo-probe", "software_version": "1.0.0", "sources": ["..."], "scene_ids": { "..." : "..." } },
-  "overrides_applied": {},
-  "warnings": []
-}
-```
-
-The neutral schema is **stable**. When it changes, `schema_version` will
-follow semver: `1.x.y` for backwards-compatible additions, `2.0.0` for
-breaking changes.
-
-## Methodology & disclaimers
-
-Please read this before using any output in a decision context.
-
-### `post_2020_vegetation_loss_indicator_pct`
-
-**Not an EUDR determination.** This is a pixel-level NDVI-decline signal:
-the fraction of pixels whose 2019–2020 baseline NDVI ≥ 0.60 that now show
-NDVI < 0.35, restricted to pixels clear in both scenes.
-
-Known limitations:
-
-- NDVI decline is not equivalent to deforestation.
-- Seasonality, harvest, drought, fire, cloud/shadow, and sensor differences
-  all produce NDVI decline.
-- A single baseline scene is insufficient to establish historical land cover.
-- Pixel-level comparison does not establish a legally relevant plot boundary
-  or land-use history.
-
-The statutory EUDR cutoff date (2020-12-31, Regulation (EU) 2023/1115) is
-retained as **metadata only**, in `provenance.statutory_cutoff_date`. It
-bounds the historical baseline window. It is not used to make a compliance
-claim.
-
-### `estimate_agroforestry_net_carbon_flux`
-
-**Not a formal IPCC Tier-1 implementation.** Coefficients, canopy-height
-factor, soil-carbon treatment, and N₂O emission factor are simplified
-parametric assumptions — not formally validated against any specific IPCC
-(2006 / 2019 Refinement) land-use category, climate zone, or carbon-pool
-decomposition. Callers requiring formal compliance must not use this
-function.
-
-The original name `compute_ipcc_tier1_agroforestry_flux` is retained as a
-deprecated alias for backwards compatibility. New code should use
-`estimate_agroforestry_net_carbon_flux`.
-
-### `heuristic_*` metrics
-
-All `heuristic_*` fields are formula-based indicators, not calibrated
-physical measurements. Thresholds (e.g. NDVI ≥ 0.65 & NDRE ≥ 0.32 for
-canopy cover) are ecosystem- and season-dependent and are not universally
-transferable. Suitable for relative comparison within a single study area;
-not for cross-region or cross-season comparison without local calibration.
-
-## Development
+Health endpoint:
 
 ```bash
-git clone https://github.com/starwalkerz/Geo_Probe.git
-cd Geo_Probe
+curl -s http://127.0.0.1:8765/health
+```
 
-python -m venv .venv
-. .venv/bin/activate
-pip install -e .
-pip install "rasterio>=1.3" "numpy>=1.24" pytest ruff mypy
+A local bridge is intended for local workflows. Review its bind address, origin controls, request limits, and configuration before exposing it beyond localhost.
 
+## Output and provenance
+
+Outputs are intended to be machine-readable and versioned. Inspect the schema/version emitted by the exact implementation you're running; do not assume examples in this README describe every branch or revision.
+
+Retain, wherever available:
+
+- Coordinate and AOI geometry/extent.
+- Query time and requested temporal range.
+- Scene identifiers, acquisition times, catalogue/source information.
+- Cloud cover, masking, coverage, and quality metadata.
+- CRS, grid, pixel size, and resampling method.
+- Indices and summary statistics.
+- Processing parameters and overrides.
+- Software/schema version.
+- Warnings, missing assets, and failure statuses.
+
+For multi-pass projects, keep the individual observations as well as derived composites, deltas, and model outputs. Aggregation can hide contradictory evidence or quality problems.
+
+## Methodology and limitations
+
+### Vegetation-loss screening
+
+An NDVI decline is not synonymous with deforestation or land-use conversion. Seasonality, harvest, drought, fire, cloud/shadow, sensor differences, and scene selection may produce apparent change.
+
+A historical comparison should ideally use repeated observations, seasonally comparable periods, transparent masking, independent land-cover evidence, and spatially valid boundaries. A single baseline scene cannot reliably establish historical land cover.
+
+### Agroforestry and carbon
+
+Simplified canopy or carbon-flux outputs are **heuristic/estimated indicators** unless their methods and coefficients have been independently calibrated and validated for the relevant ecosystem and accounting framework. Do not describe a simplified estimate as formal IPCC Tier-1 accounting unless it genuinely implements and satisfies that methodology.
+
+### Solar
+
+Satellite-derived irradiance/yield screening is not a substitute for site measurements, long-term validated resource data, engineering design, or bankable yield assessment.
+
+### Methane
+
+Plume-screening approaches may only detect large emitters under suitable observation conditions. A non-detection does **not** establish zero emissions. These workflows are not continuous monitoring systems.
+
+### Compliance and decision use
+
+Geo_Probe is not a legal compliance tool, certification system, or autonomous decision authority. Outputs may support research, screening, or workflows that require further investigation; they do not independently establish legal facts.
+
+## Repository structure
+
+The repository is evolving. Check the actual files in your checkout rather than relying on this illustrative structure:
+
+```text
+Geo_Probe/
+├── geo_probe.py                 # core probe (in revisions using this layout)
+├── geo_probe_api.py             # HTTP bridge (where present)
+├── domains/                     # optional domain-specific workflows
+├── integrations/                # downstream adapters
+├── schemas/                     # tool/function schemas (where present)
+├── examples/
+├── tests/
+├── pyproject.toml
+├── README.md
+└── LICENSE
+```
+
+The repository currently contains development/revision files and evolving module layouts. Where multiple implementations are present, identify which one you are executing and avoid mixing APIs or output schemas from different revisions.
+
+## Development and testing
+
+```bash
 pytest
 ruff check .
-mypy geo_probe.py
 ```
 
-## Contributing
+Add tests for new numeric or geospatial behaviour. Changes to index calculations, masking, temporal selection, resampling, or output schemas should be documented with their assumptions and limitations.
 
-Issues and pull requests are welcome.
+## Status
 
-For changes that touch the output schema:
+**Alpha / research and prototyping.**
 
-- Bump `SCHEMA_VERSION` in `geo_probe.py` following semver.
-- Add a note under "Methodology & disclaimers" if you introduce a new
-  derived field.
-- Keep `integrations/` free of new core dependencies.
-- Add tests for any new numeric behaviour.
-
-For changes to the HTTP bridge: keep the loopback-only constraint, the
-`Origin` allowlist, and the body-size limit intact.
-
-## Project status
-
-**Alpha.** The neutral schema and API are usable and versioned, but the
-scientific methods (heuristics, yield coefficients, carbon-flux
-coefficients) are not validated for regulatory or financial decision
-contexts. Treat this project as a research and prototyping utility.
+The project provides an open foundation for extracting and organizing remote-sensing observations. Domain methods and derived indicators may be experimental, heuristic, or unvalidated for regulatory, financial, or high-consequence decisions. Coverage and data availability vary. AI-assisted interpretations require user-directed multi-pass analysis and independent validation.
 
 ## License
 
-[MIT](LICENSE) © 2025 The Geo-Probe Authors
-
-The MIT license covers all source code, documentation, and configuration
-in this repository. The names of third-party services (Copernicus, ESA,
-Amazon, Element84, NASA, Open-Meteo) are used descriptively; no trademark
-rights are claimed.
+MIT. See [LICENSE](LICENSE).
 
 ## Acknowledgments
 
-`geo-probe` stands on:
-
-- The **ESA Copernicus Programme** and the
-  [Copernicus Data Space Ecosystem](https://dataspace.copernicus.eu/) for
-  free and open Sentinel data.
-- **Element84** and [AWS Open Data](https://registry.opendata.aws/) for
-  hosting the Sentinel-2 L2A COGs queried by
-  [Earth Search](https://earth-search.aws.element84.com/).
-- **NASA POWER** for free keyless agro-climatology.
-- **Open-Meteo** for free keyless ERA5 reanalysis.
+Geo_Probe builds on open infrastructure and datasets from the ESA Copernicus Programme, Copernicus Data Space Ecosystem, Element84 Earth Search, AWS Open Data, NASA POWER, and Open-Meteo/ERA5, as applicable to each workflow.
